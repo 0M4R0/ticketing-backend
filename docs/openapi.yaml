@@ -13,6 +13,7 @@ tags:
   - name: Authentication
   - name: Users
   - name: Admin
+  - name: Catalog
 
 paths:
   /health:
@@ -324,6 +325,329 @@ paths:
         "404":
           description: Session not found
 
+  /event-types:
+    get:
+      tags: [Catalog]
+      summary: List public event types
+      operationId: listEventTypes
+      responses:
+        "200":
+          description: Event types retrieved
+    post:
+      tags: [Catalog]
+      summary: Create an event type (admin only)
+      operationId: createEventType
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventTypeInput"
+      responses:
+        "201":
+          description: Event type created
+        "403":
+          description: Administrator role required
+
+  /event-types/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Catalog]
+      summary: Get a public event type
+      operationId: getEventType
+      responses:
+        "200":
+          description: Event type retrieved
+        "404":
+          description: Event type not found
+    patch:
+      tags: [Catalog]
+      summary: Update an event type (admin only)
+      operationId: updateEventType
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventTypeUpdateInput"
+      responses:
+        "200":
+          description: Event type updated
+        "403":
+          description: Administrator role required
+        "404":
+          description: Event type not found
+    delete:
+      tags: [Catalog]
+      summary: Delete an event type (admin only)
+      operationId: deleteEventType
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Event type deleted
+        "403":
+          description: Administrator role required
+        "409":
+          description: Event type is used by an event
+
+  /places:
+    post:
+      tags: [Catalog]
+      summary: Create a place (admin or organizer)
+      operationId: createPlace
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaceInput"
+      responses:
+        "201":
+          description: Place created
+        "403":
+          description: Admin or organizer role required
+
+  /places/{placeId}/seats:
+    post:
+      tags: [Catalog]
+      summary: Create a batch of seats for a place
+      operationId: bulkCreateSeats
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: placeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seats]
+              properties:
+                seats:
+                  type: array
+                  minItems: 1
+                  maxItems: 5000
+                  items:
+                    $ref: "#/components/schemas/SeatInput"
+      responses:
+        "201":
+          description: Seats created atomically
+        "400":
+          description: Place capacity would be exceeded
+        "409":
+          description: A seat already exists with the same place, section, row, and number
+
+  /events:
+    get:
+      tags: [Catalog]
+      summary: List published events
+      operationId: listEvents
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+          description: Event type ID or name
+        - name: city
+          in: query
+          schema:
+            type: string
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Published events and pagination metadata
+    post:
+      tags: [Catalog]
+      summary: Create a draft event (admin or organizer)
+      operationId: createEvent
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventInput"
+      responses:
+        "201":
+          description: Draft event created
+        "403":
+          description: Admin or organizer role required
+
+  /events/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Catalog]
+      summary: Get a published event with ticket types and availability
+      operationId: getEvent
+      responses:
+        "200":
+          description: Published event detail
+        "404":
+          description: Event not found or not published
+    patch:
+      tags: [Catalog]
+      summary: Update an event owned by the organizer (admin can update any event)
+      operationId: updateEvent
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventUpdateInput"
+      responses:
+        "200":
+          description: Event updated
+        "403":
+          description: Event belongs to another organizer
+        "404":
+          description: Event not found
+
+  /events/{id}/publish:
+    post:
+      tags: [Catalog]
+      summary: Publish an event owned by the organizer (admin can publish any event)
+      operationId: publishEvent
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Event published
+        "403":
+          description: Event belongs to another organizer
+
+  /events/{eventId}/ticket-types:
+    post:
+      tags: [Catalog]
+      summary: Create a ticket tier, assigning seats for numbered tiers
+      operationId: createTicketType
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [name, admissionType, priceCents, totalQuantity]
+                  properties:
+                    name:
+                      type: string
+                    admissionType:
+                      const: no assigned seat
+                    priceCents:
+                      type: integer
+                      minimum: 0
+                    totalQuantity:
+                      type: integer
+                      minimum: 0
+                - type: object
+                  required: [name, admissionType, priceCents, seatIds]
+                  properties:
+                    name:
+                      type: string
+                    admissionType:
+                      const: numbered seat
+                    priceCents:
+                      type: integer
+                      minimum: 0
+                    seatIds:
+                      type: array
+                      minItems: 1
+                      items:
+                        type: string
+                        format: uuid
+      responses:
+        "201":
+          description: Ticket tier created; quantity is initialized to its total quantity
+        "400":
+          description: Seat is not in the event place
+        "403":
+          description: Event belongs to another organizer
+
+  /events/{id}/seat-map:
+    get:
+      tags: [Catalog]
+      summary: List seats still available for a numbered ticket tier
+      operationId: getEventSeatMap
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: ticketTypeId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Assigned seats with no non-cancelled ticket
+        "404":
+          description: Event or ticket type not found
+
 components:
   securitySchemes:
     bearerAuth:
@@ -335,6 +659,111 @@ components:
       name: refresh_token
 
   schemas:
+    EventTypeInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: [string, "null"]
+          maxLength: 2000
+    EventTypeUpdateInput:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: [string, "null"]
+          maxLength: 2000
+    PlaceInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        address:
+          type: [string, "null"]
+          maxLength: 500
+        city:
+          type: [string, "null"]
+          maxLength: 120
+        capacity:
+          type: [integer, "null"]
+          minimum: 1
+    SeatInput:
+      type: object
+      required: [section, row, seatNumber]
+      properties:
+        section:
+          type: string
+        row:
+          type: string
+        seatNumber:
+          type: string
+    EventInput:
+      type: object
+      required: [title, placeId, eventTypeId, startDate, finishDate]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: [string, "null"]
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+        capacity:
+          type: [integer, "null"]
+          minimum: 1
+        placeId:
+          type: string
+          format: uuid
+        eventTypeId:
+          type: string
+          format: uuid
+        startDate:
+          type: string
+          format: date-time
+        finishDate:
+          type: string
+          format: date-time
+    EventUpdateInput:
+      type: object
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: [string, "null"]
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+        capacity:
+          type: [integer, "null"]
+          minimum: 1
+        placeId:
+          type: string
+          format: uuid
+        eventTypeId:
+          type: string
+          format: uuid
+        startDate:
+          type: string
+          format: date-time
+        finishDate:
+          type: string
+          format: date-time
     UserSession:
       type: object
       required:

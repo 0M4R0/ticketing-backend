@@ -10,6 +10,7 @@ import { API_PREFIX } from "./config/api";
 import { env } from "./config/env";
 import { errorHandler } from "./middleware/error.middleware";
 import authRoutes from "./modules/auth/auth.routes";
+import catalogRoutes from "./modules/catalog/catalog.routes";
 import usersRoutes from "./modules/users/users.routes";
 
 const openApiYaml = readFileSync(
@@ -26,7 +27,8 @@ export function createApp() {
 
   app.use(helmet());
   app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
-  app.use(express.json({ limit: "10kb" }));
+  // Seat inventory is created in bounded batches and can exceed small profile payloads.
+  app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
 
   apiRouter.get("/health", (_request, response) => {
@@ -41,6 +43,7 @@ export function createApp() {
   apiRouter.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
   apiRouter.use("/auth", authRoutes);
   apiRouter.use("/users", usersRoutes);
+  apiRouter.use("/", catalogRoutes);
   app.use(API_PREFIX, apiRouter);
 
   app.use(errorHandler);
