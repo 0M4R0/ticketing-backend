@@ -834,13 +834,16 @@ components:
 
     User:
       type: object
-      required: [name, email]
+      required: [name, email, role]
       properties:
         name:
           type: string
         email:
           type: string
           format: email
+        role:
+          type: string
+          enum: [user, admin, organizador]
 
     RegisteredUser:
       type: object

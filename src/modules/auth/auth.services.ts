@@ -189,6 +189,7 @@ export async function login(input: LoginInput, meta: LoginMeta = {}) {
     user: {
       name: user.name,
       email: user.email,
+      role: user.role
     },
   };
 }
