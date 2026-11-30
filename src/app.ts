@@ -9,6 +9,7 @@ import { parse } from "yaml";
 import { API_PREFIX } from "./config/api";
 import { env } from "./config/env";
 import { errorHandler } from "./middleware/error.middleware";
+import { healthCheckLimiter } from "./middleware/health.rate-limit";
 import authRoutes from "./modules/auth/auth.routes";
 import catalogRoutes from "./modules/catalog/catalog.routes";
 import usersRoutes from "./modules/users/users.routes";
@@ -31,7 +32,7 @@ export function createApp() {
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
 
-  apiRouter.get("/health", (_request, response) => {
+  apiRouter.get("/health", healthCheckLimiter, (_request, response) => {
     response.json({ ok: true });
   });
   apiRouter.get("/openapi.json", (_request, response) => {

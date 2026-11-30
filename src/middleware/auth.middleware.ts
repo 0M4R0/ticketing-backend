@@ -31,14 +31,23 @@ export function requireAuth(
 
   // 1. Verify JWT
   try {
-    const claims = jwt.verify(token, env.JWT_ACCESS_SECRET) as JwtPayload;
+    const claims = jwt.verify(token, env.JWT_ACCESS_SECRET, {
+      "algorithms": ["HS256"],
+    }) as JwtPayload;
 
     // Validate claims
     if (
+      typeof claims.exp !== "number" ||
+      claims.exp <= Math.floor(Date.now() / 1000)
+    ) {
+      throw new Error("Missing or expired token expiration claim");
+    }
+
+    if (
       typeof claims.sub !== "string" ||
-      !z.string().uuid().safeParse(claims.sub).success ||
+      !z.uuid().safeParse(claims.sub).success ||
       typeof claims.sessionId !== "string" ||
-      !z.string().uuid().safeParse(claims.sessionId).success
+      !z.uuid().safeParse(claims.sessionId).success
     ) {
       throw new Error("Invalid token claims");
     }

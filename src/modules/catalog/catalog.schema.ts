@@ -51,12 +51,12 @@ export const bulkCreateSeatsSchema = z.object({
 const eventFields = {
   title: z.string().trim().min(1).max(200),
   description: nullableText(10000),
-  imageUrl: z.string().url().max(2000).nullable().optional(),
+  imageUrl: z.url().max(2000).nullable().optional(),
   capacity: z.number().int().positive().nullable().optional(),
   placeId: uuid,
   eventTypeId: uuid,
-  startDate: z.string().datetime({ offset: true }),
-  finishDate: z.string().datetime({ offset: true }),
+  startDate: z.iso.datetime({ offset: true }),
+  finishDate: z.iso.datetime({ offset: true }),
 };
 
 export const createEventSchema = z.object({

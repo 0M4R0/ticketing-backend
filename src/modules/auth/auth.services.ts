@@ -66,14 +66,12 @@ export function createAccessToken(
   sessionId: string,
 ): string {
   return jwt.sign(
-    {
-      role: user.role,
-      sessionId,
-    },
+    { sessionId },
     env.JWT_ACCESS_SECRET,
     {
       subject: String(user.id),
       expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+      algorithm: "HS256",
     },
   );
 }
