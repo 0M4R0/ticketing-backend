@@ -12,6 +12,7 @@ import { errorHandler } from "./middleware/error.middleware";
 import { healthCheckLimiter } from "./middleware/health.rate-limit";
 import authRoutes from "./modules/auth/auth.routes";
 import catalogRoutes from "./modules/catalog/catalog.routes";
+import ordersRoutes from "./modules/orders/orders.routes";
 import usersRoutes from "./modules/users/users.routes";
 
 const openApiYaml = readFileSync(
@@ -44,6 +45,7 @@ export function createApp() {
   apiRouter.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
   apiRouter.use("/auth", authRoutes);
   apiRouter.use("/users", usersRoutes);
+  apiRouter.use("/orders", ordersRoutes);
   apiRouter.use("/", catalogRoutes);
   app.use(API_PREFIX, apiRouter);
 
