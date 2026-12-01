@@ -2,14 +2,20 @@ import type { Request, Response } from "express";
 import { UnauthorizedError } from "../../utils/errors";
 import {
   getProfile,
+  listUsers,
   updateProfile,
   banUser,
   unbanUser,
 } from "./users.services";
+import type { ListUsersFilters } from "./users.schema";
 
 function authenticatedUserId(req: Request): string {
   if (!req.user) throw new UnauthorizedError("Authentication is required");
   return req.user.id;
+}
+
+export function listUsersController(req: Request, res: Response): void {
+  res.json(listUsers(req.query as unknown as ListUsersFilters));
 }
 
 export function getCurrentUserController(req: Request, res: Response): void {

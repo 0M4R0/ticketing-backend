@@ -5,6 +5,7 @@ import { requireRole } from "../../middleware/require-role.middleware";
 import { validate } from "../../middleware/validate.middleware";
 import {
   getCurrentUserController,
+  listUsersController,
   banUserController,
   unbanUserController,
   updateCurrentUserController,
@@ -14,11 +15,12 @@ import {
   revokeAllCurrentUserSessionsController,
   revokeCurrentUserSessionController,
 } from "./sessions/sessions.controller";
-import { updateProfileSchema } from "./users.schema";
+import { listUsersSchema, updateProfileSchema } from "./users.schema";
 import {
   usersIpLimit,
   banUserLimit,
   getCurrentUserLimit,
+  listUsersLimit,
   getCurrentUserSessionsLimit,
   revokeAllCurrentUserSessionsLimit,
   revokeCurrentUserSessionLimit,
@@ -56,6 +58,14 @@ router.post(
   unbanUserLimit,
   validate(z.object({ params: z.object({ userId: z.uuid() }) })),
   unbanUserController,
+);
+
+router.get(
+  "/",
+  requireRole("admin"),
+  listUsersLimit,
+  validate(listUsersSchema),
+  listUsersController,
 );
 
 // /me

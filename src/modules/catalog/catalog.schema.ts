@@ -91,8 +91,8 @@ const ticketTypeCommon = {
   name: z.string().trim().min(1).max(100),
   description: nullableText(2000),
   priceCents: z.number().int().min(0),
-  startOfSale: z.string().datetime({ offset: true }).nullable().optional(),
-  endOfSale: z.string().datetime({ offset: true }).nullable().optional(),
+  startOfSale: z.iso.datetime({ offset: true }).nullable().optional(),
+  endOfSale: z.iso.datetime({ offset: true }).nullable().optional(),
 };
 
 const seatIdsSchema = z

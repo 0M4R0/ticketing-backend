@@ -20,14 +20,14 @@ const router = Router();
 
 router.post(
   "/register",
-  validate(z.object({ body: registerSchema })),
   registerLimiter,
+  validate(z.object({ body: registerSchema })),
   registerController,
 );
 router.post(
   "/login",
-  validate(z.object({ body: loginSchema })),
   loginLimiter,
+  validate(z.object({ body: loginSchema })),
   loginController,
 );
 router.post("/refresh", refreshLimiter, refreshController);

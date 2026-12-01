@@ -46,6 +46,12 @@ export const getCurrentUserLimit = createLimiter(
   "Too many profile requests, please try again shortly.",
 );
 
+export const listUsersLimit = createLimiter(
+  minute,
+  30,
+  "Too many user list requests, please try again shortly.",
+);
+
 export const updateCurrentUserLimit = createLimiter(
   minute,
   20,

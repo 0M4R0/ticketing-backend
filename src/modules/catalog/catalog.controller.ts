@@ -19,7 +19,9 @@ import {
 } from "./catalog.services";
 
 function authenticatedUser(req: Request) {
-  if (!req.user) throw new UnauthorizedError("Authentication is required");
+  if (!req.user) {
+    throw new UnauthorizedError("Authentication is required");
+  }
   return req.user;
 }
 

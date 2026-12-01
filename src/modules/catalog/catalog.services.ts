@@ -63,13 +63,15 @@ function throwCatalogConstraint(error: unknown, context: string): never {
   throw error;
 }
 
-function serializeEventType(row: {
+type EventTypeRow = {
   id: string;
   name: string;
   description: string | null;
   created_at: string;
   updated_at: string;
-}) {
+};
+
+function serializeEventType(row: EventTypeRow) {
   return {
     id: row.id,
     name: row.name,
@@ -86,15 +88,20 @@ export function listEventTypes() {
     .prepare(
       `SELECT ${eventTypeFields} FROM event_type ORDER BY name COLLATE NOCASE`,
     )
-    .all() as Parameters<typeof serializeEventType>[0][];
+    .all() as EventTypeRow[];
+
   return rows.map(serializeEventType);
 }
 
 export function getPublicEventType(id: string) {
   const row = db
     .prepare(`SELECT ${eventTypeFields} FROM event_type WHERE id = ?`)
-    .get(id) as Parameters<typeof serializeEventType>[0] | undefined;
-  if (!row) throw new NotFoundError("Event type not found");
+    .get(id) as EventTypeRow | undefined;
+
+  if (!row) {
+    throw new NotFoundError("Event type not found");
+  }
+
   return serializeEventType(row);
 }
 
@@ -116,23 +123,32 @@ export function createEventType(input: CreateEventTypeInput) {
 export function updateEventType(id: string, input: UpdateEventTypeInput) {
   const assignments: string[] = [];
   const values: (string | null)[] = [];
+
   if (input.name !== undefined) {
     assignments.push("name = ?");
     values.push(input.name);
   }
+
   if (input.description !== undefined) {
     assignments.push("description = ?");
     values.push(input.description);
   }
+
   assignments.push("updated_at = ?");
   values.push(new Date().toISOString(), id);
+
   try {
     const result = db
       .prepare(`UPDATE event_type SET ${assignments.join(", ")} WHERE id = ?`)
       .run(...values);
-    if (!result.changes) throw new NotFoundError("Event type not found");
+
+    if (!result.changes) {
+      throw new NotFoundError("Event type not found");
+    }
   } catch (error) {
-    if (error instanceof NotFoundError) throw error;
+    if (error instanceof NotFoundError) {
+      throw error;
+    }
     throwCatalogConstraint(
       error,
       "An event type with this name already exists",
@@ -144,9 +160,13 @@ export function updateEventType(id: string, input: UpdateEventTypeInput) {
 export function deleteEventType(id: string): void {
   try {
     const result = db.prepare("DELETE FROM event_type WHERE id = ?").run(id);
-    if (!result.changes) throw new NotFoundError("Event type not found");
+    if (!result.changes) {
+      throw new NotFoundError("Event type not found");
+    }
   } catch (error) {
-    if (error instanceof NotFoundError) throw error;
+    if (error instanceof NotFoundError) {
+      throw error;
+    }
     if (sqliteCode(error) === "SQLITE_CONSTRAINT_FOREIGNKEY") {
       throw new ConflictError("Event type is used by one or more events");
     }
@@ -201,22 +221,25 @@ export function bulkCreateSeats(
   const insert = db.prepare(
     "INSERT INTO seats (id, place_id, section, row, seat_number) VALUES (?, ?, ?, ?, ?)",
   );
+  const createSeat = (seat: (typeof seats)[number]) => {
+    const id = randomUUID();
+    insert.run(id, placeId, seat.section, seat.row, seat.seatNumber);
+    return { id, placeId, ...seat };
+  };
+
   const create = db.transaction(() => {
-    if (place.capacity !== null) {
-      const count = db
-        .prepare("SELECT COUNT(*) AS count FROM seats WHERE place_id = ?")
-        .get(placeId) as {
-        count: number;
-      };
-      if (count.count + seats.length > place.capacity) {
-        throw new BadRequestError("The place capacity would be exceeded");
-      }
+    if (place.capacity === null) {
+      return seats.map(createSeat);
     }
-    return seats.map((seat) => {
-      const id = randomUUID();
-      insert.run(id, placeId, seat.section, seat.row, seat.seatNumber);
-      return { id, placeId, ...seat };
-    });
+
+    const count = db
+      .prepare("SELECT COUNT(*) AS count FROM seats WHERE place_id = ?")
+      .get(placeId) as { count: number };
+    if (count.count + seats.length > place.capacity) {
+      throw new BadRequestError("The place capacity would be exceeded");
+    }
+
+    return seats.map(createSeat);
   });
 
   try {
@@ -317,7 +340,9 @@ export function createEvent(userId: string, input: CreateEventInput) {
     normalizeDate(input.finishDate),
   );
   const row = findEventRow(id);
-  if (!row) throw new NotFoundError("Event not found");
+  if (!row) {
+      throw new NotFoundError("Event not found");
+    }
   return serializeEvent(row);
 }
 
@@ -338,15 +363,16 @@ export function updateEvent(
     }
     validateEventReferences(placeId, eventTypeId);
 
-    if (input.placeId && input.placeId !== current.place_id) {
-      const assigned = db
+    if (
+      input.placeId &&
+      input.placeId !== current.place_id &&
+      db
         .prepare("SELECT 1 FROM ticket_type_seats WHERE event_id = ? LIMIT 1")
-        .get(eventId);
-      if (assigned) {
-        throw new BadRequestError(
-          "The event place cannot change after seats are assigned to ticket types",
-        );
-      }
+        .get(eventId)
+    ) {
+      throw new BadRequestError(
+        "The event place cannot change after seats are assigned to ticket types",
+      );
     }
 
     const assignments: string[] = [];
@@ -358,9 +384,11 @@ export function updateEvent(
     ) => {
       if (value === undefined) return;
       assignments.push(`${column} = ?`);
-      values.push(
-        date && typeof value === "string" ? normalizeDate(value) : value,
-      );
+      let normalizedValue = value;
+      if (date && typeof value === "string") {
+        normalizedValue = normalizeDate(value);
+      }
+      values.push(normalizedValue);
     };
     add("title", input.title);
     add("description", input.description);
@@ -382,8 +410,11 @@ export function updateEvent(
     }
   });
   update.immediate();
+
   const row = findEventRow(eventId);
-  if (!row) throw new NotFoundError("Event not found");
+  if (!row) {
+    throw new NotFoundError("Event not found");
+  }
   return serializeEvent(row);
 }
 
@@ -393,7 +424,10 @@ export function publishEvent(eventId: string, userId: string, role: Role) {
     "UPDATE events SET status = 'published', updated_at = ? WHERE id = ?",
   ).run(new Date().toISOString(), eventId);
   const row = findEventRow(eventId);
-  if (!row) throw new NotFoundError("Event not found");
+  
+  if (!row) {
+    throw new NotFoundError("Event not found");
+  }
   return serializeEvent(row);
 }
 
@@ -547,13 +581,13 @@ export function createTicketType(
       input.startOfSale ? normalizeDate(input.startOfSale) : null,
       input.endOfSale ? normalizeDate(input.endOfSale) : null,
     );
-    if (numbered) {
-      const insertSeat = db.prepare(
-        "INSERT INTO ticket_type_seats (id, ticket_type_id, event_id, seat_id) VALUES (?, ?, ?, ?)",
-      );
-      for (const seatId of input.seatIds) {
-        insertSeat.run(randomUUID(), id, eventId, seatId);
-      }
+    if (!numbered) return;
+
+    const insertSeat = db.prepare(
+      "INSERT INTO ticket_type_seats (id, ticket_type_id, event_id, seat_id) VALUES (?, ?, ?, ?)",
+    );
+    for (const seatId of input.seatIds) {
+      insertSeat.run(randomUUID(), id, eventId, seatId);
     }
   });
   try {
