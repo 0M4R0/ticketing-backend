@@ -30,7 +30,7 @@ export const registerLimiter = createLimiter(
 
 export const loginLimiter = createLimiter(
   quarterHour,
-  5,
+  10,
   "Too many login attempts, please try again later.",
 );
 
