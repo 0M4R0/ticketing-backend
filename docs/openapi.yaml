@@ -744,7 +744,7 @@ paths:
               $ref: "#/components/schemas/OrderInput"
       responses:
         "201":
-          description: Order, pending payment, and reserved tickets created
+          description: Order, pending mock payment, and reserved tickets created
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -784,6 +784,54 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Order not found
+
+  /orders/{id}/payments/confirm:
+    post:
+      tags: [Orders]
+      summary: Confirm a pending mock payment
+      operationId: confirmMockPayment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Payment completed, order confirmed, and tickets activated
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Order or payment not found
+        "409":
+          description: Order or payment is no longer pending
+
+  /orders/{id}/payments/fail:
+    post:
+      tags: [Orders]
+      summary: Fail a pending mock payment
+      operationId: failMockPayment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Payment failed, order cancelled, tickets cancelled, and inventory restored
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Order or payment not found
+        "409":
+          description: Order or payment is no longer pending
 
 components:
   securitySchemes:

@@ -215,7 +215,7 @@ const createOrderTransaction = db.transaction(
     const paymentId = randomUUID();
     db.prepare(
       `INSERT INTO payments (id, order_id, amount_cents, status, provider)
-       VALUES (?, ?, ?, 'pending', 'stripe')`,
+       VALUES (?, ?, ?, 'pending', 'mock')`,
     ).run(paymentId, orderId, totalCents);
 
     return {
@@ -247,6 +247,142 @@ export function createOrder(userId: string, input: CreateOrderInput) {
     }
     throw error;
   }
+}
+
+const confirmPaymentTransaction = db.transaction(
+  (userId: string, orderId: string) => {
+    const order = db
+      .prepare("SELECT status FROM orders WHERE id = ? AND user_id = ?")
+      .get(orderId, userId) as { status: string } | undefined;
+    if (!order) throw new NotFoundError("Order not found");
+    if (order.status !== "pending") {
+      throw new ConflictError("Only pending orders can be confirmed");
+    }
+
+    const payment = db
+      .prepare(
+        `SELECT id, status FROM payments
+          WHERE order_id = ?
+          ORDER BY created_at, id
+          LIMIT 1`,
+      )
+      .get(orderId) as { id: string; status: string } | undefined;
+    if (!payment) throw new NotFoundError("Payment not found");
+    if (payment.status !== "pending") {
+      throw new ConflictError("Only pending payments can be confirmed");
+    }
+
+    const now = new Date().toISOString();
+    const paymentUpdate = db
+      .prepare(
+        `UPDATE payments
+            SET status = 'completed', paid_at = ?, updated_at = ?
+          WHERE id = ? AND status = 'pending'`,
+      )
+      .run(now, now, payment.id);
+    if (paymentUpdate.changes !== 1) {
+      throw new ConflictError("Payment is no longer pending");
+    }
+
+    const orderUpdate = db
+      .prepare(
+        `UPDATE orders
+            SET status = 'confirmed', paid_at = ?, expires_at = NULL, updated_at = ?
+          WHERE id = ? AND user_id = ? AND status = 'pending'`,
+      )
+      .run(now, now, orderId, userId);
+    if (orderUpdate.changes !== 1) {
+      throw new ConflictError("Order is no longer pending");
+    }
+
+    db.prepare(
+      `UPDATE tickets
+          SET status = 'active', updated_at = ?
+        WHERE status = 'reserved'
+          AND order_item_id IN (SELECT id FROM order_items WHERE order_id = ?)`,
+    ).run(now, orderId);
+  },
+);
+
+export function confirmPayment(userId: string, orderId: string): void {
+  confirmPaymentTransaction.immediate(userId, orderId);
+}
+
+const failPaymentTransaction = db.transaction(
+  (userId: string, orderId: string) => {
+    const order = db
+      .prepare("SELECT status FROM orders WHERE id = ? AND user_id = ?")
+      .get(orderId, userId) as { status: string } | undefined;
+    if (!order) throw new NotFoundError("Order not found");
+    if (order.status !== "pending") {
+      throw new ConflictError("Only pending orders can be cancelled");
+    }
+
+    const payment = db
+      .prepare(
+        `SELECT id, status FROM payments
+          WHERE order_id = ?
+          ORDER BY created_at, id
+          LIMIT 1`,
+      )
+      .get(orderId) as { id: string; status: string } | undefined;
+    if (!payment) throw new NotFoundError("Payment not found");
+    if (payment.status !== "pending") {
+      throw new ConflictError("Only pending payments can be failed");
+    }
+
+    const now = new Date().toISOString();
+    const paymentUpdate = db
+      .prepare(
+        `UPDATE payments
+            SET status = 'failed', failure_reason = ?, updated_at = ?
+          WHERE id = ? AND status = 'pending'`,
+      )
+      .run("Mock payment was marked as failed", now, payment.id);
+    if (paymentUpdate.changes !== 1) {
+      throw new ConflictError("Payment is no longer pending");
+    }
+
+    const orderUpdate = db
+      .prepare(
+        `UPDATE orders
+            SET status = 'cancelled', expires_at = NULL, updated_at = ?
+          WHERE id = ? AND user_id = ? AND status = 'pending'`,
+      )
+      .run(now, orderId, userId);
+    if (orderUpdate.changes !== 1) {
+      throw new ConflictError("Order is no longer pending");
+    }
+
+    const orderItems = db
+      .prepare(
+        `SELECT ticket_type_id, SUM(quantity) AS quantity
+           FROM order_items
+          WHERE order_id = ?
+          GROUP BY ticket_type_id`,
+      )
+      .all(orderId) as Array<{ ticket_type_id: string; quantity: number }>;
+    const restoreInventory = db.prepare(
+      `UPDATE ticket_type
+          SET available_quantity = MIN(total_quantity, available_quantity + ?),
+              updated_at = ?
+        WHERE id = ?`,
+    );
+    for (const item of orderItems) {
+      restoreInventory.run(item.quantity, now, item.ticket_type_id);
+    }
+
+    db.prepare(
+      `UPDATE tickets
+          SET status = 'cancelled', cancelled_at = ?, updated_at = ?
+        WHERE status = 'reserved'
+          AND order_item_id IN (SELECT id FROM order_items WHERE order_id = ?)`,
+    ).run(now, now, orderId);
+  },
+);
+
+export function failPayment(userId: string, orderId: string): void {
+  failPaymentTransaction.immediate(userId, orderId);
 }
 
 type OrderRow = {

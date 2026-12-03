@@ -192,6 +192,118 @@ test("only one parallel order can claim the last ticket, and prices come from th
   assert.equal(idorAttempt.status, 404);
 });
 
+test("confirming a mock payment confirms the order and activates its tickets", async () => {
+  const event = createEventAndTicketType({ quantity: 2 });
+  const buyer = createAuthenticatedSession(`payment-buyer-${randomUUID()}@example.com`);
+  const createResponse = await request("/orders", {
+    method: "POST",
+    headers: buyer.headers,
+    body: {
+      eventId: event.eventId,
+      items: [{ ticketTypeId: event.ticketTypeId, quantity: 1 }],
+    },
+  });
+  assert.equal(createResponse.status, 201);
+  const created = await createResponse.json() as { order: { id: string } };
+
+  const confirmResponse = await request(
+    `/orders/${created.order.id}/payments/confirm`,
+    { method: "POST", headers: buyer.headers },
+  );
+  assert.equal(confirmResponse.status, 200);
+  const confirmed = await confirmResponse.json() as {
+    order: {
+      status: string;
+      expiresAt: string | null;
+      payment: { status: string };
+      items: Array<{ tickets: Array<{ status: string }> }>;
+    };
+  };
+  assert.equal(confirmed.order.status, "confirmed");
+  assert.equal(confirmed.order.expiresAt, null);
+  assert.equal(confirmed.order.payment.status, "completed");
+  assert.equal(confirmed.order.items[0].tickets[0].status, "active");
+  assert.equal(
+    (db.prepare("SELECT available_quantity FROM ticket_type WHERE id = ?").get(event.ticketTypeId) as { available_quantity: number }).available_quantity,
+    1,
+  );
+  assert.equal(
+    (db.prepare("SELECT provider FROM payments WHERE order_id = ?").get(created.order.id) as { provider: string }).provider,
+    "mock",
+  );
+});
+
+test("failing a mock payment cancels tickets, restores stock, and cannot restore twice", async () => {
+  const event = createEventAndTicketType({
+    admissionType: "numbered seat",
+    quantity: 1,
+  });
+  const buyer = createAuthenticatedSession(`payment-buyer-${randomUUID()}@example.com`);
+  const createResponse = await request("/orders", {
+    method: "POST",
+    headers: buyer.headers,
+    body: {
+      eventId: event.eventId,
+      items: [{
+        ticketTypeId: event.ticketTypeId,
+        quantity: 1,
+        seatIds: [event.seatId],
+      }],
+    },
+  });
+  assert.equal(createResponse.status, 201);
+  const created = await createResponse.json() as { order: { id: string } };
+  assert.equal(
+    (db.prepare("SELECT available_quantity FROM ticket_type WHERE id = ?").get(event.ticketTypeId) as { available_quantity: number }).available_quantity,
+    0,
+  );
+
+  const failResponse = await request(
+    `/orders/${created.order.id}/payments/fail`,
+    { method: "POST", headers: buyer.headers },
+  );
+  assert.equal(failResponse.status, 200);
+  const failed = await failResponse.json() as {
+    order: {
+      status: string;
+      payment: { status: string };
+      items: Array<{ tickets: Array<{ status: string }> }>;
+    };
+  };
+  assert.equal(failed.order.status, "cancelled");
+  assert.equal(failed.order.payment.status, "failed");
+  assert.equal(failed.order.items[0].tickets[0].status, "cancelled");
+  assert.equal(
+    (db.prepare("SELECT available_quantity FROM ticket_type WHERE id = ?").get(event.ticketTypeId) as { available_quantity: number }).available_quantity,
+    1,
+  );
+
+  const retryResponse = await request(
+    `/orders/${created.order.id}/payments/fail`,
+    { method: "POST", headers: buyer.headers },
+  );
+  assert.equal(retryResponse.status, 409);
+  assert.equal(
+    (db.prepare("SELECT available_quantity FROM ticket_type WHERE id = ?").get(event.ticketTypeId) as { available_quantity: number }).available_quantity,
+    1,
+  );
+
+  const newBuyer = createAuthenticatedSession(`seat-retry-${randomUUID()}@example.com`);
+  const replacementOrder = await request("/orders", {
+    method: "POST",
+    headers: newBuyer.headers,
+    body: {
+      eventId: event.eventId,
+      items: [{
+        ticketTypeId: event.ticketTypeId,
+        quantity: 1,
+        seatIds: [event.seatId],
+      }],
+    },
+  });
+  assert.equal(replacementOrder.status, 201);
+});
+
 test("only one user can reserve a numbered seat and a failed reservation rolls stock back", async () => {
   const event = createEventAndTicketType({
     admissionType: "numbered seat",

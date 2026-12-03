@@ -1,6 +1,12 @@
 import type { Request, Response } from "express";
 import { UnauthorizedError } from "../../utils/errors";
-import { createOrder, getOrder, listOrders } from "./orders.services";
+import {
+  confirmPayment,
+  createOrder,
+  failPayment,
+  getOrder,
+  listOrders,
+} from "./orders.services";
 
 function authenticatedUserId(req: Request): string {
   if (!req.user) throw new UnauthorizedError("Authentication is required");
@@ -19,4 +25,18 @@ export function listOrdersController(req: Request, res: Response): void {
 export function getOrderController(req: Request, res: Response): void {
   const order = getOrder(authenticatedUserId(req), req.params.id as string);
   res.json({ order });
+}
+
+export function confirmPaymentController(req: Request, res: Response): void {
+  const userId = authenticatedUserId(req);
+  const orderId = req.params.id as string;
+  confirmPayment(userId, orderId);
+  res.json({ order: getOrder(userId, orderId) });
+}
+
+export function failPaymentController(req: Request, res: Response): void {
+  const userId = authenticatedUserId(req);
+  const orderId = req.params.id as string;
+  failPayment(userId, orderId);
+  res.json({ order: getOrder(userId, orderId) });
 }
