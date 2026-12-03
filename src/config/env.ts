@@ -1,10 +1,20 @@
 import "dotenv/config";
 import { z } from "zod";
 
+const clientOriginsSchema = z
+  .string()
+  .transform((value) =>
+    value
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  )
+  .pipe(z.array(z.url()).min(1));
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]),
   PORT: z.coerce.number().int().min(1).max(65_535).default(10000),
-  CLIENT_URL: z.string().url(),
+  CLIENT_URL: clientOriginsSchema,
   DB_PATH: z.string().min(1),
   JWT_ACCESS_SECRET: z.string().min(32),
   ACCESS_TOKEN_TTL: z.string().min(1),
